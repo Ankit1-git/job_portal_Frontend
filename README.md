@@ -1,8 +1,20 @@
-# React + Vite
+# Job Portal
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+The Next.js app and Express API now live in this project. The Next.js app serves
+the UI on port 3000, while the existing API serves `/api/*` on port 5001.
 
-Currently, two official plugins are available:
+## Run locally
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react/README.md) uses [Babel](https://babeljs.io/) for Fast Refresh
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react-swc) uses [SWC](https://swc.rs/) for Fast Refresh
+1. Install dependencies with `npm install`.
+2. Create a `.env` file in this project root with the backend values:
+
+   ```env
+   MONGO_URI=your-mongodb-connection-string
+   JWT_SECRET=your-jwt-secret
+   ```
+
+3. Start both applications with `npm run dev`.
+
+The browser uses `http://localhost:5001` for API calls by default. Set
+`NEXT_PUBLIC_API_BASE_URL` in the same `.env` file to use a different API URL.
+The API can also be started independently with `npm run dev:api`.

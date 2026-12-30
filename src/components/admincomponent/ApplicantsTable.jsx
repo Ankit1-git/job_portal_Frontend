@@ -8,99 +8,155 @@ import {
   TableHeader,
   TableRow,
 } from "../ui/table";
+import { Badge } from "../ui/badge";
 import { Popover, PopoverContent, PopoverTrigger } from "../ui/popover";
-import { MoreHorizontal } from "lucide-react";
-import { useSelector } from "react-redux";
+import { FileText, MoreHorizontal } from "lucide-react";
+import { useDispatch, useSelector } from "react-redux";
+import { setAllApplicants } from "@/redux/applicationSlice";
 import { toast } from "sonner";
 import axios from "axios";
 import { APPLICATION_API_ENDPOINT } from "@/utils/data";
 
 const shortlistingStatus = ["Accepted", "Rejected"];
 
-const ApplicantsTable = () => {
+const ApplicantsTable = ({ statusFilter = "all" }) => {
   const { applicants } = useSelector((store) => store.application);
+  const dispatch = useDispatch();
 
   const statusHandler = async (status, id) => {
-    console.log("called");
     try {
-      axios.defaults.withCredentials = true;
       const res = await axios.post(
         `${APPLICATION_API_ENDPOINT}/status/${id}/update`,
-        { status }
+        { status },
+        { withCredentials: true }
       );
-      console.log(res);
       if (res.data.success) {
         toast.success(res.data.message);
+        const updatedApplications = (applicants?.applications || []).map(
+          (app) =>
+            app._id === id
+              ? { ...app, status: status.toLowerCase() }
+              : app
+        );
+        dispatch(
+          setAllApplicants({
+            ...applicants,
+            applications: updatedApplications,
+          })
+        );
       }
     } catch (error) {
-      toast.error(error.response.data.message);
+      toast.error(
+        error?.response?.data?.message || "Failed to update status."
+      );
     }
   };
 
+  const allApplications = applicants?.applications || [];
+  const applications =
+    statusFilter === "all"
+      ? allApplications
+      : allApplications.filter(
+          (item) => (item?.status || "pending") === statusFilter
+        );
+
   return (
-    <div>
+    <div className="overflow-x-auto">
       <Table>
-        <TableCaption>A list of your recent applied user</TableCaption>
+        <TableCaption>A list of candidates who applied for this job</TableCaption>
         <TableHeader>
           <TableRow>
-            <TableHead>FullName</TableHead>
+            <TableHead>Full Name</TableHead>
             <TableHead>Email</TableHead>
             <TableHead>Contact</TableHead>
-            <TableHead>Resume</TableHead>
-            <TableHead>Date</TableHead>
+            <TableHead>Resume (CV)</TableHead>
+            <TableHead>Applied Date</TableHead>
+            <TableHead>Status</TableHead>
             <TableHead className="text-right">Action</TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
-          {applicants &&
-            applicants?.applications?.map((item) => (
-              <tr key={item._id}>
-                <TableCell>{item?.applicant?.fullname}</TableCell>
-                <TableCell>{item?.applicant?.email}</TableCell>
-                <TableCell>{item?.applicant?.phoneNumber}</TableCell>
+          {applications.length === 0 ? (
+            <TableRow>
+              <TableCell
+                colSpan={7}
+                className="py-10 text-center text-sm text-slate-500"
+              >
+                No candidates have applied to this job yet.
+              </TableCell>
+            </TableRow>
+          ) : (
+            applications.map((item) => (
+              <TableRow key={item._id}>
+                <TableCell className="font-medium text-slate-900">
+                  {item?.applicant?.fullname}
+                </TableCell>
+                <TableCell className="text-slate-600">
+                  {item?.applicant?.email}
+                </TableCell>
+                <TableCell className="text-slate-600">
+                  {item?.applicant?.phoneNumber}
+                </TableCell>
                 <TableCell>
-                  {item.applicant?.profile?.resume ? (
+                  {item?.applicant?.profile?.resume ? (
                     <a
-                      className="text-blue-600 cursor-pointer"
-                      href={item?.applicant?.profile?.resume}
+                      className="inline-flex items-center gap-1.5 font-medium text-[#077c8c] hover:underline"
+                      href={item.applicant.profile.resume}
                       target="_blank"
                       rel="noopener noreferrer"
                     >
-                      Download
-                      {/* {item?.applicant?.profile?.resume} */}
+                      <FileText className="h-4 w-4 shrink-0" />
+                      <span className="max-w-[160px] truncate">
+                        {item.applicant.profile.resumeOriginalName || "View CV"}
+                      </span>
                     </a>
                   ) : (
-                    <span>NA</span>
+                    <span className="text-slate-400">No CV</span>
                   )}
                 </TableCell>
-                <TableCell>{item?.applicant?.createdAt.split("T")[0]}</TableCell>
-                <TableCell className="float-right cursor-pointer">
+                <TableCell className="text-slate-600">
+                  {item?.createdAt?.split("T")[0]}
+                </TableCell>
+                <TableCell>
+                  <Badge
+                    variant="secondary"
+                    className={`capitalize ${
+                      item?.status === "rejected"
+                        ? "bg-rose-50 text-rose-700 hover:bg-rose-50"
+                        : item?.status === "accepted"
+                        ? "bg-emerald-50 text-emerald-700 hover:bg-emerald-50"
+                        : "bg-[#dfedf1] text-[#077c8c] hover:bg-[#dfedf1]"
+                    }`}
+                  >
+                    {item?.status || "pending"}
+                  </Badge>
+                </TableCell>
+                <TableCell className="text-right">
                   <Popover>
-                    <PopoverTrigger>
-                      <MoreHorizontal />
+                    <PopoverTrigger className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-900">
+                      <MoreHorizontal className="h-4 w-4" />
                     </PopoverTrigger>
-                    <PopoverContent className="w-32">
-                       {shortlistingStatus.map((status, index) => {
-                          return (
-                            <div
-                              onClick={() => statusHandler(status, item?._id)}
-                              key={index}
-                              className="flex w-fit items-center my-2 cursor-pointer"
-                            >
-                              <input
-                                type="radio"
-                                name="shortlistingStatus"
-                                value={status}
-                              />{" "}
-                              {status}
-                            </div>
-                          );
-                        })}
-                      </PopoverContent>
+                    <PopoverContent className="w-36 p-2" align="end">
+                      {shortlistingStatus.map((status) => (
+                        <button
+                          key={status}
+                          type="button"
+                          onClick={() => statusHandler(status, item?._id)}
+                          className={`flex w-full items-center rounded-lg px-3 py-1.5 text-left text-sm font-medium transition ${
+                            status === "Accepted"
+                              ? "text-emerald-700 hover:bg-emerald-50"
+                              : "text-rose-700 hover:bg-rose-50"
+                          }`}
+                        >
+                          {status}
+                        </button>
+                      ))}
+                    </PopoverContent>
                   </Popover>
                 </TableCell>
-              </tr>
-            ))}
+              </TableRow>
+            ))
+          )}
         </TableBody>
       </Table>
     </div>

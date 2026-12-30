@@ -17,7 +17,7 @@ import {
 import axios from "axios";
 import { JOB_API_ENDPOINT } from "@/utils/data";
 import { toast } from "sonner";
-import { useNavigate } from "react-router-dom";
+import { useNavigate } from "@/lib/navigation";
 import { Loader2 } from "lucide-react";
 
 const companyArray = [];
@@ -50,28 +50,68 @@ const PostJob = () => {
 
   const submitHandler = async (e) => {
     e.preventDefault();
+    const payload = {
+      ...input,
+      title: input.title.trim(),
+      description: input.description.trim(),
+      requirements: input.requirements.trim(),
+      location: input.location.trim(),
+      jobType: input.jobType.trim(),
+    };
+
+    if (payload.title.length < 2) {
+      toast.error("Please enter a valid job title.");
+      return;
+    }
+    if (payload.description.length < 10) {
+      toast.error("Please enter a meaningful description (min 10 characters).");
+      return;
+    }
+    if (!payload.location) {
+      toast.error("Please enter a job location.");
+      return;
+    }
+    if (!payload.salary || Number(payload.salary) <= 0) {
+      toast.error("Salary must be greater than 0.");
+      return;
+    }
+    if (!payload.position || Number(payload.position) < 1) {
+      toast.error("Open positions must be at least 1.");
+      return;
+    }
+    if (!payload.requirements) {
+      toast.error("Please enter job requirements.");
+      return;
+    }
+    if (payload.experience === "" || Number(payload.experience) < 0) {
+      toast.error("Please enter valid experience years (0 or more).");
+      return;
+    }
+    if (!payload.jobType) {
+      toast.error("Please enter a job type (e.g., Full-time, Remote).");
+      return;
+    }
+    if (!payload.companyId) {
+      toast.error("Please select a company.");
+      return;
+    }
+
     try {
       setLoading(true);
-      const res = await axios.post(`${JOB_API_ENDPOINT}/post`, input, {
+      const res = await axios.post(`${JOB_API_ENDPOINT}/post`, payload, {
         headers: {
           "Content-Type": "application/json",
         },
         withCredentials: true,
       });
-      if (res.data.success) {
+      if (res.data.status || res.data.success) {
         toast.success(res.data.message);
         navigate("/admin/jobs");
       } else {
-        toast.error(res.data.message);
-        navigate("/admin/jobs");
+        toast.error(res.data.message || "Failed to post job.");
       }
     } catch (error) {
-      if (error.response && error.response.data) {
-        toast.error(error.response.data.message || "Something went wrong");
-      } else {
-        toast.error("An unexpected error occurred");
-      }
-      
+      toast.error(error?.response?.data?.message || "Something went wrong.");
     } finally {
       setLoading(false);
     }

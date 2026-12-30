@@ -1,192 +1,175 @@
-import React from "react";
-import { useNavigate } from "react-router-dom";
+import React, { useState } from "react";
+import { useNavigate } from "@/lib/navigation";
+import { useDispatch, useSelector } from "react-redux";
+import { setUser } from "@/redux/authSlice";
+import { USER_API_ENDPOINT } from "@/utils/data";
+import axios from "axios";
+import { toast } from "sonner";
 import { Button } from "../ui/button";
-import { Avatar, AvatarImage } from "../ui/avatar";
+import { Avatar, AvatarFallback, AvatarImage } from "../ui/avatar";
 import { Badge } from "../ui/badge";
-import { Bookmark } from "lucide-react";
+import { Bookmark, MapPin } from "lucide-react";
 
 const Job1 = ({ job }) => {
-  const navigate = useNavigate(); 
+  const navigate = useNavigate();
+  const dispatch = useDispatch();
+  const { user } = useSelector((store) => store.auth);
+  const [saving, setSaving] = useState(false);
+
+  const saved = Boolean(
+    user?.savedJobs?.some((id) => String(id?._id || id) === String(job?._id))
+  );
+  const isClosed = job?.isActive === false;
+
+  const handleToggleSave = async () => {
+    if (!user) {
+      toast.error("Please log in to save jobs.");
+      navigate("/login");
+      return;
+    }
+    try {
+      setSaving(true);
+      const res = await axios.post(
+        `${USER_API_ENDPOINT}/saved-jobs/${job?._id}`,
+        {},
+        { withCredentials: true }
+      );
+      if (res.data.success) {
+        dispatch(setUser({ ...user, savedJobs: res.data.savedJobs }));
+        toast.success(res.data.message);
+      }
+    } catch (error) {
+      toast.error(error?.response?.data?.message || "Could not update saved job.");
+    } finally {
+      setSaving(false);
+    }
+  };
 
   const daysAgoFunction = (mongodbTime) => {
+    if (!mongodbTime) return 0;
     const createdAt = new Date(mongodbTime);
     const currentTime = new Date();
     const timeDifference = currentTime - createdAt;
-    return Math.floor(timeDifference / (1000 * 24 * 60 * 60));
+    return Math.max(0, Math.floor(timeDifference / (1000 * 24 * 60 * 60)));
   };
 
-  return (
-    <div className="p-5 rounded-md shadow-xl bg-white border border-gray-100">
-      <div className="flex items-center justify-between">
-        <p className="text-sm text-gray-500">
-          {daysAgoFunction(job?.createdAt) === 0
-            ? "Today"
-            : `${daysAgoFunction(job?.createdAt)} days ago`}
-        </p>
-        <Button variant="outline" className="rounded-full" size="icon">
-          <Bookmark />
-        </Button>
-      </div>
+  const daysAgo = daysAgoFunction(job?.createdAt);
+  const companyName = job?.company?.name || "Company";
+  const initial = companyName.charAt(0).toUpperCase();
 
-      <div className="flex items-center gap-2 my-2">
-        <Button className="p-6" variant="outline" size="icon">
-          <Avatar>
-            <AvatarImage src={job?.company?.logo} />
+  return (
+    <article
+      className={`flex h-full flex-col justify-between rounded-2xl border bg-white p-5 shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md ${
+        isClosed
+          ? "border-rose-200/80 opacity-85"
+          : "border-slate-200/80 hover:border-[#077c8c]/50 hover:shadow-[#dfedf1]"
+      }`}
+    >
+      <div>
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <span className="text-xs font-medium text-slate-500">
+              {daysAgo === 0 ? "Posted today" : `${daysAgo}d ago`}
+            </span>
+            {isClosed && (
+              <Badge
+                variant="secondary"
+                className="rounded-md bg-rose-50 px-2 py-0.5 text-[11px] font-semibold text-rose-700 hover:bg-rose-50"
+              >
+                Job Ended
+              </Badge>
+            )}
+          </div>
+          <button
+            type="button"
+            disabled={saving}
+            onClick={handleToggleSave}
+            aria-label={saved ? "Unsave job" : "Save job"}
+            className={`flex h-8 w-8 items-center justify-center rounded-lg border transition ${
+              saved
+                ? "border-[#077c8c]/25 bg-[#dfedf1] text-[#077c8c]"
+                : "border-slate-200 bg-white text-slate-400 hover:border-slate-300 hover:text-slate-700"
+            }`}
+          >
+            <Bookmark className={`h-4 w-4 ${saved ? "fill-current" : ""}`} />
+          </button>
+        </div>
+
+        <div className="mt-4 flex items-center gap-3">
+          <Avatar className="h-11 w-11 rounded-xl border border-slate-200">
+            <AvatarImage
+              src={job?.company?.logo}
+              alt={companyName}
+              className="object-cover"
+            />
+            <AvatarFallback className="rounded-xl bg-[#dfedf1] text-sm font-bold text-[#077c8c]">
+              {initial}
+            </AvatarFallback>
           </Avatar>
-        </Button>
-        <div>
-          <h1 className="font-medium text-lg">{job?.company?.name}</h1>
-          <p className="text-sm text-gray-500">India</p>
+          <div className="min-w-0">
+            <h2 className="truncate text-sm font-semibold text-slate-900">
+              {companyName}
+            </h2>
+            <p className="flex items-center gap-1 text-xs text-slate-500">
+              <MapPin className="h-3 w-3 shrink-0" />
+              <span className="truncate">{job?.location || "India"}</span>
+            </p>
+          </div>
+        </div>
+
+        <div className="mt-4">
+          <h3 className="line-clamp-1 text-base font-bold text-slate-900">
+            {job?.title}
+          </h3>
+          <p className="mt-1.5 line-clamp-2 text-sm leading-relaxed text-slate-600">
+            {job?.description}
+          </p>
+        </div>
+
+        <div className="mt-4 flex flex-wrap gap-1.5">
+          <Badge
+            variant="secondary"
+            className="rounded-md bg-[#dfedf1] px-2 py-0.5 text-xs font-medium text-[#077c8c] hover:bg-[#dfedf1]"
+          >
+            {job?.position} Positions
+          </Badge>
+          <Badge
+            variant="secondary"
+            className="rounded-md bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-700 hover:bg-slate-100"
+          >
+            {job?.jobType}
+          </Badge>
+          <Badge
+            variant="secondary"
+            className="rounded-md bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-700 hover:bg-emerald-50"
+          >
+            {job?.salary} LPA
+          </Badge>
         </div>
       </div>
 
-      <div>
-        <h1 className="font-bold text-lg my-2">{job?.title}</h1>
-        <p className="text-sm text-gray-600">{job?.description}</p>
-      </div>
-      <div className="flex items-center gap-2 mt-4">
-        <Badge className={"text-blue-700 font-bold"} variant="ghost">
-          {job?.position} Positions
-        </Badge>
-        <Badge className={"text-[#F83002] font-bold"} variant="ghost">
-          {job?.jobType}
-        </Badge>
-        <Badge className={"text-[#7209b7] font-bold"} variant="ghost">
-          {job?.salary}LPA
-        </Badge>
-      </div>
-      <div className="flex items-center gap-4 mt-4">
+      <div className="mt-5 flex items-center gap-2.5 border-t border-slate-100 pt-4">
         <Button
           onClick={() => navigate(`/description/${job?._id}`)}
           variant="outline"
+          className="flex-1 rounded-lg border-slate-200 text-slate-700 hover:border-[#077c8c]/40 hover:bg-[#dfedf1] hover:text-[#077c8c]"
         >
           Details
         </Button>
-        <Button className="bg-[#7209b7]">Save For Later</Button>
+        <Button
+          disabled={saving}
+          onClick={handleToggleSave}
+          className={`flex-1 rounded-lg ${
+            saved
+              ? "bg-slate-900 text-white hover:bg-slate-800"
+              : "bg-[#077c8c] text-white hover:bg-[#066673]"
+          }`}
+        >
+          {saved ? "Saved" : "Save"}
+        </Button>
       </div>
-    </div>
+    </article>
   );
 };
 
 export default Job1;
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-// import React from "react";
-// import { Button } from "../ui/button";
-// import { Bookmark, BookMarked } from "lucide-react";
-// import { Avatar, AvatarImage } from "../ui/avatar";
-// import { Badge } from "../ui/badge";
-// import { useNavigate } from "react-router-dom";
-
-// const Job1 = ({ job }) => {
-//   // Destructure properties from the job object.
-//   const {
-//     company,
-//     title,
-//     description,
-//     position,
-//     salary,
-//     location,
-//     jobType,
-//     _id,
-//   } = job;
-
-//   // For bookmarking feature
-//   const [isBookmarked, setIsBookmarked] = React.useState(false);
-
-//   // Navigation hook
-//   const navigate = useNavigate();
-//   const daysAgo = (mongodbTime) => {
-//     const createdAt = new Date(mongodbTime);
-//     const currentTime = new Date();
-//     const timeDiff = currentTime - createdAt;
-//     return Math.floor(timeDiff / (1000 * 24 * 60 * 60));
-//   };
-
-//   return (
-//     <div className="p-5 rounded-md shadow-xl bg-white border border-gray-200 cursor-pointer hover:shadow-2xl hover:shadow-blue-200 hover:p-3">
-//       {/* Job time and bookmark button */}
-//       <div className="flex items-center justify-between">
-//         <p className="text-sm text-gray-600">
-//           {daysAgo(job?.createdAt) === 0
-//             ? "Today"
-//             : `${daysAgo(job?.createdAt)} days ago`}
-//         </p>
-//         <Button
-//           variant="outline"
-//           className="rounded-full"
-//           size="icon"
-//           onClick={() => setIsBookmarked(!isBookmarked)}
-//         >
-//           {isBookmarked ? <BookMarked /> : <Bookmark />}
-//         </Button>
-//       </div>
-
-//       {/* Company info and avatar */}
-//       <div className="flex items-center gap-2 my-2">
-//         <Button className="p-6" variant="outline" size="icon">
-//           <Avatar>
-//             <AvatarImage
-//               src={job?.company?.logo}
-//             />
-//           </Avatar>
-//         </Button>
-//         <div>
-//           <h1 className="text-lg font-medium">{job?.company?.name}</h1>
-//           <p className="text-sm text-gray-600">India</p>
-//         </div>
-//       </div>
-
-//       {/* Job title, description, and job details */}
-//       <div>
-//         <h2 className="font-bold text-lg my-2">{title}</h2>
-//         <p className="text-sm text-gray-600">{description}</p>
-//         <div className="flex gap-2 items-center mt-4">
-//           <Badge className="text-blue-600 font-bold" variant="ghost">
-//             {position} Open Positions
-//           </Badge>
-//           <Badge className="text-[#FA4F09] font-bold" variant="ghost">
-//             {salary} LPA
-//           </Badge>
-//           <Badge className="text-[#6B3AC2] font-bold" variant="ghost">
-//             {location}
-//           </Badge>
-//           <Badge className="text-black font-bold" variant="ghost">
-//             {jobType}
-//           </Badge>
-//         </div>
-//       </div>
-
-//       {/* Actions: Details and Save for Later */}
-//       <div className="flex items-center gap-4 mt-4">
-//         <Button
-//           onClick={() => navigate(`/description/${_id}`)}
-//           variant="outline"
-//           className="font-bold rounded-sm"
-//         >
-//           Details
-//         </Button>
-//         <Button
-//           variant="outline"
-//           className="bg-[#6B3AC2] text-white font-bold rounded-sm"
-//         >
-//           Save For Later
-//         </Button>
-//       </div>
-//     </div>
-//   );
-// };
-
-// export default Job1;

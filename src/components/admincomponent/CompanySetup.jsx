@@ -6,7 +6,7 @@ import { Label } from "../ui/label.jsx";
 import { Input } from "../ui/input.jsx";
 import axios from "axios";
 import { COMPANY_API_ENDPOINT } from "../../utils/data.js";
-import { useNavigate, useParams } from "react-router-dom";
+import { useNavigate, useParams } from "@/lib/navigation";
 import { toast } from "sonner";
 import { useSelector } from "react-redux";
 import useGetCompanyById from "@/hooks/useGetCompanyById.jsx";
@@ -37,12 +37,34 @@ const CompanySetup = () => {
 
   const submitHandler = async (e) => {
     e.preventDefault();
+    const name = input.name.trim();
+    const description = input.description.trim();
+    const website = input.website.trim();
+    const location = input.location.trim();
+
+    if (name.length < 2) {
+      toast.error("Please enter a valid company name (min 2 characters).");
+      return;
+    }
+    if (!description) {
+      toast.error("Please enter a company description.");
+      return;
+    }
+    if (website && !/^https?:\/\/.+\..+/.test(website)) {
+      toast.error("Please enter a valid website URL (starting with http:// or https://).");
+      return;
+    }
+    if (!location) {
+      toast.error("Please enter a company location.");
+      return;
+    }
+
     const formData = new FormData();
-    formData.append("name", input.name);
-    formData.append("description", input.description);
-    formData.append("website", input.website);
-    formData.append("location", input.location);
-    if (input.file) {
+    formData.append("name", name);
+    formData.append("description", description);
+    formData.append("website", website);
+    formData.append("location", location);
+    if (input.file instanceof File) {
       formData.append("file", input.file);
     }
     try {

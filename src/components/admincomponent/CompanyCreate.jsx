@@ -3,7 +3,7 @@ import Navbar from "../components_lite/Navbar";
 import { Label } from "../ui/label";
 import { Input } from "../ui/input";
 import { Button } from "../ui/button";
-import { useNavigate } from "react-router-dom";
+import { useNavigate } from "@/lib/navigation";
 import { COMPANY_API_ENDPOINT } from "@/utils/data";
 import { toast } from "sonner";
 import { useDispatch } from "react-redux";
@@ -12,13 +12,18 @@ import axios from "axios";
 
 const CompanyCreate = () => {
   const navigate = useNavigate();
-  const [companyName, setCompanyName] = useState();
+  const [companyName, setCompanyName] = useState("");
   const dispatch = useDispatch();
   const registerNewCompany = async () => {
+    const trimmedName = companyName.trim();
+    if (trimmedName.length < 2) {
+      toast.error("Please enter a valid company name (min 2 characters).");
+      return;
+    }
     try {
       const res = await axios.post(
         `${COMPANY_API_ENDPOINT}/register`,
-        { companyName },
+        { companyName: trimmedName },
         {
           headers: {
             "Content-Type": "application/json",
@@ -33,7 +38,9 @@ const CompanyCreate = () => {
         navigate(`/admin/companies/${companyId}`);
       }
     } catch (error) {
-      console.log(error);
+      toast.error(
+        error?.response?.data?.message || "Failed to register company."
+      );
     }
   };
   return (

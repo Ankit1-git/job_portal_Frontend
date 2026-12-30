@@ -23,21 +23,24 @@ const useGetAllJobs = () => {
         );
         console.log("API Response:", res.data);
         if (res.data.status) {
-          // Updated success check
-          dispatch(setAllJobs(res.data.jobs));
+          dispatch(setAllJobs(res.data.jobs || []));
         } else {
-          setError("Failed to fetch jobs.");
+          dispatch(setAllJobs([]));
         }
       } catch (error) {
-        console.error("Fetch Error:", error);
-        setError(error.message || "An error occurred.");
+        if (error?.response?.status === 404) {
+          dispatch(setAllJobs([]));
+        } else {
+          console.error("Fetch Error:", error);
+          setError(error.message || "An error occurred.");
+        }
       } finally {
         setLoading(false);
       }
     };
 
     fetchAllJobs();
-  }, [dispatch]);
+  }, [dispatch, searchedQuery]);
 
   return { loading, error };
 };

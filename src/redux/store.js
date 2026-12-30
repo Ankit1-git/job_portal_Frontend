@@ -2,12 +2,9 @@ import { combineReducers, configureStore } from "@reduxjs/toolkit";
 import authReducer from "./authSlice";
 import jobSlice from "./jobSlice";
 import jobReducer from "./jobSlice";
-import { createRoot } from "react-dom/client";
-import { companySlice } from "./companyslice";
 import companyReducer from "./companyslice";
 
 import {
-  persistStore,
   persistReducer,
   FLUSH,
   REHYDRATE,
@@ -16,8 +13,31 @@ import {
   PURGE,
   REGISTER,
 } from "redux-persist";
-import storage from "redux-persist/lib/storage";
 import applicationSlice from "./applicationSlice";
+
+const createNoopStorage = () => ({
+  getItem: () => Promise.resolve(null),
+  setItem: (_key, value) => Promise.resolve(value),
+  removeItem: () => Promise.resolve(),
+});
+
+const createBrowserStorage = () => ({
+  getItem: (key) => Promise.resolve(window.localStorage.getItem(key)),
+  setItem: (key, value) => {
+    window.localStorage.setItem(key, value);
+    return Promise.resolve(value);
+  },
+  removeItem: (key) => {
+    window.localStorage.removeItem(key);
+    return Promise.resolve();
+  },
+});
+
+const storage =
+  typeof window !== "undefined" && typeof window.localStorage !== "undefined"
+    ? createBrowserStorage()
+    : createNoopStorage();
+
 const persistConfig = {
   key: "root",
   version: 1,
@@ -28,7 +48,6 @@ const rootReducer = combineReducers({
   auth: authReducer,
   job: jobSlice,
   jobs: jobReducer,
-  company: companySlice,
   company: companyReducer,
   application: applicationSlice,
 });

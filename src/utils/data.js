@@ -1,4 +1,4 @@
-const BASE_URL = "http://147.79.68.143:5011/";
+const BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:5001/";
 
 export const USER_API_ENDPOINT = `${BASE_URL}api/user`;
 export const JOB_API_ENDPOINT = `${BASE_URL}api/job`;
