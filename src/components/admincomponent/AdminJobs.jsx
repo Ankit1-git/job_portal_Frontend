@@ -4,21 +4,81 @@ import Footer from "../components_lite/Footer";
 import { Input } from "../ui/input";
 import { Button } from "../ui/button";
 import { useNavigate } from "@/lib/navigation";
-import { useDispatch } from "react-redux";
+import { useDispatch, useSelector } from "react-redux";
 import AdminJobsTable from "./AdminJobsTable";
 import useGetAllAdminJobs from "@/hooks/useGetAllJAdminobs";
 import { setSearchJobByText } from "@/redux/jobSlice";
-import { Plus, Search } from "lucide-react";
+import { JOB_API_ENDPOINT } from "@/utils/data";
+import axios from "axios";
+import {
+  Briefcase,
+  CheckCircle2,
+  Clock,
+  Plus,
+  Search,
+  Users,
+} from "lucide-react";
 
 const AdminJobs = () => {
   useGetAllAdminJobs();
+  const { allAdminJobs } = useSelector((store) => store.job);
   const navigate = useNavigate();
   const [input, setInput] = useState("");
+  const [stats, setStats] = useState(null);
   const dispatch = useDispatch();
 
   useEffect(() => {
     dispatch(setSearchJobByText(input));
   }, [input, dispatch]);
+
+  useEffect(() => {
+    const fetchStats = async () => {
+      try {
+        const res = await axios.get(`${JOB_API_ENDPOINT}/stats`, {
+          withCredentials: true,
+        });
+        if (res.data.success || res.data.status) {
+          setStats(res.data.stats);
+        }
+      } catch (err) {
+        console.error(err);
+      }
+    };
+    fetchStats();
+  }, [allAdminJobs?.length]);
+
+  const statCards = stats
+    ? [
+        {
+          label: "Total Jobs",
+          value: stats.totalJobs,
+          sub: `${stats.activeJobs} active · ${stats.closedJobs} closed`,
+          icon: Briefcase,
+          color: "bg-[#dfedf1] text-[#077c8c]",
+        },
+        {
+          label: "Total Applicants",
+          value: stats.totalApplicants,
+          sub: `${stats.totalCompanies} registered companies`,
+          icon: Users,
+          color: "bg-sky-50 text-sky-600",
+        },
+        {
+          label: "Pending Review",
+          value: stats.pendingApplicants,
+          sub: "Awaiting your decision",
+          icon: Clock,
+          color: "bg-amber-50 text-amber-600",
+        },
+        {
+          label: "Accepted",
+          value: stats.acceptedApplicants,
+          sub: `${stats.rejectedApplicants} rejected`,
+          icon: CheckCircle2,
+          color: "bg-emerald-50 text-emerald-600",
+        },
+      ]
+    : [];
 
   return (
     <div className="flex min-h-screen flex-col">
@@ -41,6 +101,35 @@ const AdminJobs = () => {
             Post New Job
           </Button>
         </div>
+
+        {stats && (
+          <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            {statCards.map((card) => {
+              const Icon = card.icon;
+              return (
+                <div
+                  key={card.label}
+                  className="rounded-2xl border border-[#077c8c]/15 bg-white p-5 shadow-sm"
+                >
+                  <div className="flex items-center justify-between">
+                    <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+                      {card.label}
+                    </p>
+                    <div
+                      className={`flex h-9 w-9 items-center justify-center rounded-xl ${card.color}`}
+                    >
+                      <Icon className="h-4 w-4" />
+                    </div>
+                  </div>
+                  <p className="mt-2 text-3xl font-bold text-slate-900">
+                    {card.value}
+                  </p>
+                  <p className="mt-1 text-xs text-slate-500">{card.sub}</p>
+                </div>
+              );
+            })}
+          </div>
+        )}
 
         <div className="rounded-2xl border border-[#077c8c]/15 bg-white p-6 shadow-sm">
           <div className="relative mb-5 max-w-xs">

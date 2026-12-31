@@ -44,3 +44,12 @@ export const singleUpload = multer({
   fileFilter,
   limits: { fileSize: 5 * 1024 * 1024 }, // 5 MB max
 }).single("file");
+
+export const profileUpload = multer({
+  storage,
+  fileFilter,
+  limits: { fileSize: 5 * 1024 * 1024 }, // 5 MB max
+}).fields([
+  { name: "file", maxCount: 1 },
+  { name: "profilePhoto", maxCount: 1 },
+]);

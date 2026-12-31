@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import {
   Dialog,
   DialogContent,
@@ -26,14 +26,29 @@ const EditProfileModal = ({ open, setOpen }) => {
     bio: user?.profile?.bio || "",
     skills: user?.profile?.skills?.join(", ") || "",
     file: null,
+    profilePhoto: null,
   });
   const dispatch = useDispatch();
+
+  useEffect(() => {
+    if (open && user) {
+      setInput({
+        fullname: user.fullname || "",
+        email: user.email || "",
+        phoneNumber: user.phoneNumber || "",
+        bio: user.profile?.bio || "",
+        skills: user.profile?.skills?.join(", ") || "",
+        file: null,
+        profilePhoto: null,
+      });
+    }
+  }, [open, user]);
 
   const changeEventHandler = (e) => {
     setInput({ ...input, [e.target.name]: e.target.value });
   };
 
-  const handleFileChange = async (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
     const formData = new FormData();
     formData.append("fullname", input.fullname);
@@ -44,6 +59,9 @@ const EditProfileModal = ({ open, setOpen }) => {
 
     if (input.file instanceof File) {
       formData.append("file", input.file);
+    }
+    if (input.profilePhoto instanceof File) {
+      formData.append("profilePhoto", input.profilePhoto);
     }
 
     try {
@@ -71,121 +89,132 @@ const EditProfileModal = ({ open, setOpen }) => {
     }
   };
 
-  const FileChangehandler = (e) => {
-    const file = e.target.files?.[0];
-    setInput({ ...input, file });
-  };
-
   return (
-    <div>
-      <Dialog open={open}>
-        <DialogContent
-          className="sm:max-w-[500px]"
-          onInteractOutside={() => setOpen(false)}
-        >
-          <DialogHeader>
-            <DialogTitle>Edit Profile</DialogTitle>
-          </DialogHeader>
-          {/* Form for editing profile */}
-          <form onSubmit={handleFileChange}>
-            <div className="grid gap-4 py-4">
-              <div className="grid grid-cols-4 items-center gap-4">
-                <Label htmlFor="name" className="text-right">
-                  Name
-                </Label>
-                <input
-                  type="text"
-                  id="name"
-                  value={input.fullname}
-                  name="fullname"
-                  onChange={changeEventHandler}
-                  className="col-span-3 border border-gray-300 rounded-md p-2"
-                />
-              </div>
-              <div className="grid grid-cols-4 items-center gap-4">
-                <Label htmlFor="email" className="text-right">
-                  Email
-                </Label>
-                <input
-                  type="email"
-                  id="email"
-                  value={input.email}
-                  name="email"
-                  onChange={changeEventHandler}
-                  className="col-span-3 border border-gray-300 rounded-md p-2"
-                />
-              </div>
-              <div className="grid grid-cols-4 items-center gap-4">
-                <Label htmlFor="phone" className="text-right">
-                  Phone
-                </Label>
-                <input
-                  type="tel"
-                  id="phone"
-                  value={input.phoneNumber} // Ensure this is correctly set
-                  name="phoneNumber" // Ensure this matches the expected key
-                  onChange={changeEventHandler}
-                  className="col-span-3 border border-gray-300 rounded-md p-2"
-                />
-              </div>
-              <div className="grid grid-cols-4 items-center gap-4">
-                <Label htmlFor="bio" className="text-right">
-                  Bio
-                </Label>
-                <input
-                  type="bio"
-                  id="bio"
-                  value={input.bio}
-                  name="bio"
-                  onChange={changeEventHandler}
-                  className="col-span-3 border border-gray-300 rounded-md p-2"
-                />
-              </div>
-              {/* skills */}
-              <div className="grid grid-cols-4 items-center gap-4">
-                <Label htmlFor="skills" className="text-right">
-                  Skills
-                </Label>
-                <input
-                  id="skills"
-                  name="skills"
-                  value={input.skills}
-                  onChange={changeEventHandler}
-                  className="col-span-3 border border-gray-300 rounded-md p-2"
-                />
-              </div>
-              {/* Resume file upload */}
-              <div className="grid grid-cols-4 items-center gap-4">
-                <Label htmlFor="file" className="text-right">
-                  Resume
-                </Label>
-                <input
-                  type="file"
-                  id="file"
-                  name="file"
-                  accept="application/pdf"
-                  onChange={FileChangehandler}
-                  className="col-span-3 border border-gray-300 rounded-md p-2"
-                />
-              </div>
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogContent
+        className="sm:max-w-[520px]"
+        onInteractOutside={() => setOpen(false)}
+      >
+        <DialogHeader>
+          <DialogTitle>Edit Profile</DialogTitle>
+        </DialogHeader>
+        <form onSubmit={handleSubmit}>
+          <div className="grid gap-4 py-4">
+            <div className="grid grid-cols-4 items-center gap-4">
+              <Label htmlFor="name" className="text-right">
+                Name
+              </Label>
+              <input
+                type="text"
+                id="name"
+                value={input.fullname}
+                name="fullname"
+                onChange={changeEventHandler}
+                className="col-span-3 border border-gray-300 rounded-md p-2"
+              />
             </div>
+            <div className="grid grid-cols-4 items-center gap-4">
+              <Label htmlFor="email" className="text-right">
+                Email
+              </Label>
+              <input
+                type="email"
+                id="email"
+                value={input.email}
+                name="email"
+                onChange={changeEventHandler}
+                className="col-span-3 border border-gray-300 rounded-md p-2"
+              />
+            </div>
+            <div className="grid grid-cols-4 items-center gap-4">
+              <Label htmlFor="phone" className="text-right">
+                Phone
+              </Label>
+              <input
+                type="tel"
+                id="phone"
+                value={input.phoneNumber}
+                name="phoneNumber"
+                onChange={changeEventHandler}
+                className="col-span-3 border border-gray-300 rounded-md p-2"
+              />
+            </div>
+            <div className="grid grid-cols-4 items-center gap-4">
+              <Label htmlFor="bio" className="text-right">
+                Bio
+              </Label>
+              <input
+                type="text"
+                id="bio"
+                value={input.bio}
+                name="bio"
+                onChange={changeEventHandler}
+                className="col-span-3 border border-gray-300 rounded-md p-2"
+              />
+            </div>
+            <div className="grid grid-cols-4 items-center gap-4">
+              <Label htmlFor="skills" className="text-right">
+                Skills
+              </Label>
+              <input
+                id="skills"
+                name="skills"
+                placeholder="React, Node.js, SQL"
+                value={input.skills}
+                onChange={changeEventHandler}
+                className="col-span-3 border border-gray-300 rounded-md p-2"
+              />
+            </div>
+            <div className="grid grid-cols-4 items-center gap-4">
+              <Label htmlFor="profilePhoto" className="text-right">
+                Photo
+              </Label>
+              <input
+                type="file"
+                id="profilePhoto"
+                name="profilePhoto"
+                accept="image/jpeg,image/png,image/webp"
+                onChange={(e) =>
+                  setInput({ ...input, profilePhoto: e.target.files?.[0] || null })
+                }
+                className="col-span-3 border border-gray-300 rounded-md p-2 text-sm"
+              />
+            </div>
+            <div className="grid grid-cols-4 items-center gap-4">
+              <Label htmlFor="file" className="text-right">
+                Resume
+              </Label>
+              <input
+                type="file"
+                id="file"
+                name="file"
+                accept="application/pdf"
+                onChange={(e) =>
+                  setInput({ ...input, file: e.target.files?.[0] || null })
+                }
+                className="col-span-3 border border-gray-300 rounded-md p-2 text-sm"
+              />
+            </div>
+          </div>
 
-            <DialogFooter>
+          <DialogFooter>
+            <Button
+              type="submit"
+              disabled={loading}
+              className="w-full my-2 bg-[#077c8c] text-white hover:bg-[#066673]"
+            >
               {loading ? (
-                <Button className="w-full my-4">
-                  {" "}
-                  <Loader2 className="mr-2 h-4 w-4 animate-spin" /> Please wait{" "}
-                </Button>
+                <>
+                  <Loader2 className="mr-2 h-4 w-4 animate-spin" /> Please wait
+                </>
               ) : (
-                <Button type="submit" className="w-full my-4">
-                  Save
-                </Button>
+                "Save Changes"
               )}
-            </DialogFooter>
-          </form>
-        </DialogContent>
-      </Dialog>
-    </div>
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
   );
 };
 

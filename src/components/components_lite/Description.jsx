@@ -3,6 +3,7 @@ import Navbar from "./Navbar";
 import Footer from "./Footer";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
+import { Avatar, AvatarFallback, AvatarImage } from "../ui/avatar";
 import {
   Dialog,
   DialogContent,
@@ -20,9 +21,11 @@ import { toast } from "sonner";
 import {
   ArrowLeft,
   Briefcase,
+  Building2,
   Calendar,
   Clock,
   DollarSign,
+  ExternalLink,
   FileWarning,
   MapPin,
   Upload,
@@ -65,8 +68,9 @@ const Description = () => {
       return;
     }
     try {
-      const res = await axios.get(
+      const res = await axios.post(
         `${APPLICATION_API_ENDPOINT}/apply/${jobId}`,
+        {},
         { withCredentials: true }
       );
       if (res.data.success) {
@@ -94,7 +98,7 @@ const Description = () => {
         const res = await axios.get(`${JOB_API_ENDPOINT}/get/${jobId}`, {
           withCredentials: true,
         });
-        if (res.data.status) {
+        if (res.data.success || res.data.status) {
           dispatch(setSingleJob(res.data.job));
           setIsApplied(
             res.data.job.applications?.some(
@@ -106,7 +110,7 @@ const Description = () => {
         }
       } catch (err) {
         console.error("Fetch Error:", err);
-        setError(err.message || "An error occurred.");
+        setError(err?.response?.data?.message || err.message || "An error occurred.");
       } finally {
         setLoading(false);
       }
@@ -114,6 +118,11 @@ const Description = () => {
 
     fetchSingleJobs();
   }, [jobId, dispatch, user?._id]);
+
+  const company = singleJob?.company;
+  const requirements = Array.isArray(singleJob?.requirements)
+    ? singleJob.requirements.filter(Boolean)
+    : [];
 
   return (
     <div className="flex min-h-screen flex-col">
@@ -137,6 +146,46 @@ const Description = () => {
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
             <div className="lg:col-span-2 space-y-6">
               <div className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-sm sm:p-8">
+                {company && (
+                  <div className="mb-5 flex items-center justify-between gap-4 rounded-xl border border-slate-100 bg-slate-50/70 p-4">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <Avatar className="h-12 w-12 rounded-xl border border-slate-200 bg-white">
+                        <AvatarImage
+                          src={company.logo}
+                          alt={company.name || "Company logo"}
+                          className="object-cover"
+                        />
+                        <AvatarFallback className="rounded-xl bg-[#dfedf1] text-sm font-bold text-[#077c8c]">
+                          <Building2 className="h-5 w-5" />
+                        </AvatarFallback>
+                      </Avatar>
+                      <div className="min-w-0">
+                        <p className="truncate text-base font-semibold text-slate-900">
+                          {company.name}
+                        </p>
+                        <p className="truncate text-xs text-slate-500">
+                          {company.location || singleJob.location}
+                        </p>
+                      </div>
+                    </div>
+                    {company.website && (
+                      <a
+                        href={
+                          company.website.startsWith("http")
+                            ? company.website
+                            : `https://${company.website}`
+                        }
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-[#077c8c]/25 bg-white px-3 py-1.5 text-xs font-medium text-[#077c8c] transition hover:bg-[#dfedf1]"
+                      >
+                        Website
+                        <ExternalLink className="h-3.5 w-3.5" />
+                      </a>
+                    )}
+                  </div>
+                )}
+
                 <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-start">
                   <div>
                     <h1 className="text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">
@@ -187,6 +236,36 @@ const Description = () => {
                     {singleJob?.description}
                   </p>
                 </div>
+
+                {requirements.length > 0 && (
+                  <div className="mt-8 border-t border-slate-100 pt-6">
+                    <h2 className="text-lg font-semibold text-slate-900">
+                      Requirements &amp; Skills
+                    </h2>
+                    <div className="mt-3 flex flex-wrap gap-2">
+                      {requirements.map((req, idx) => (
+                        <Badge
+                          key={idx}
+                          variant="secondary"
+                          className="rounded-lg bg-slate-100 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100"
+                        >
+                          {req}
+                        </Badge>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {company?.description && (
+                  <div className="mt-8 border-t border-slate-100 pt-6">
+                    <h2 className="text-lg font-semibold text-slate-900">
+                      About {company.name}
+                    </h2>
+                    <p className="mt-2 whitespace-pre-line text-sm leading-6 text-slate-600">
+                      {company.description}
+                    </p>
+                  </div>
+                )}
               </div>
             </div>
 
@@ -222,16 +301,16 @@ const Description = () => {
                   user?.role === "Student" &&
                   !user?.profile?.resume &&
                   !isApplied && (
-                  <p className="mt-2.5 text-center text-xs text-amber-700">
-                    CV required to apply.{" "}
-                    <Link
-                      to="/profile"
-                      className="font-semibold text-[#077c8c] underline hover:text-[#066673]"
-                    >
-                      Upload PDF on Profile
-                    </Link>
-                  </p>
-                )}
+                    <p className="mt-2.5 text-center text-xs text-amber-700">
+                      CV required to apply.{" "}
+                      <Link
+                        to="/profile"
+                        className="font-semibold text-[#077c8c] underline hover:text-[#066673]"
+                      >
+                        Upload PDF on Profile
+                      </Link>
+                    </p>
+                  )}
 
                 <h3 className="mt-6 text-sm font-bold uppercase tracking-wider text-slate-500">
                   Job Overview

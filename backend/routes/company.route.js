@@ -4,6 +4,7 @@ import authenticateToken, {
   requireRecruiter,
 } from "../middleware/isAuthenticated.js";
 import {
+  deleteCompany,
   getAllCompanies,
   getCompanyById,
   registerCompany,
@@ -21,5 +22,8 @@ router.route("/get/:id").get(authenticateToken, getCompanyById);
 router
   .route("/update/:id")
   .put(authenticateToken, requireRecruiter, singleUpload, updateCompany);
+router
+  .route("/:id")
+  .delete(authenticateToken, requireRecruiter, deleteCompany);
 
 export default router;

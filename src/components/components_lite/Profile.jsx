@@ -4,7 +4,9 @@ import Footer from "./Footer";
 import Job1 from "./Job1";
 import { Avatar, AvatarFallback, AvatarImage } from "../ui/avatar";
 import { Button } from "../ui/button";
-import { Contact, FileText, Loader2, Mail, Pen, Upload } from "lucide-react";
+import { Contact, FileText, KeyRound, Loader2, Mail, Pen, Upload } from "lucide-react";
+import { Input } from "../ui/input";
+import { Label } from "../ui/label";
 import { Badge } from "../ui/badge";
 import AppliedJob from "./AppliedJob";
 import EditProfileModal from "./EditProfileModal";
@@ -20,6 +22,8 @@ const Profile = () => {
   const [open, setOpen] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [savedJobs, setSavedJobs] = useState([]);
+  const [pwdForm, setPwdForm] = useState({ currentPassword: "", newPassword: "" });
+  const [pwdLoading, setPwdLoading] = useState(false);
   const fileInputRef = useRef(null);
   const dispatch = useDispatch();
   const { user } = useSelector((store) => store.auth);
@@ -82,6 +86,32 @@ const Profile = () => {
     } finally {
       setUploading(false);
       e.target.value = "";
+    }
+  };
+
+  const handlePasswordChange = async (e) => {
+    e.preventDefault();
+    if (!pwdForm.currentPassword || pwdForm.newPassword.length < 6) {
+      toast.error("Enter your current password and a new password (min 6 chars).");
+      return;
+    }
+    try {
+      setPwdLoading(true);
+      const res = await axios.post(
+        `${USER_API_ENDPOINT}/password/change`,
+        pwdForm,
+        { withCredentials: true }
+      );
+      if (res.data.success) {
+        toast.success(res.data.message);
+        setPwdForm({ currentPassword: "", newPassword: "" });
+      }
+    } catch (error) {
+      toast.error(
+        error?.response?.data?.message || "Failed to change password."
+      );
+    } finally {
+      setPwdLoading(false);
     }
   };
 
@@ -259,6 +289,60 @@ const Profile = () => {
               ))}
             </div>
           )}
+        </div>
+
+        <div className="rounded-2xl border border-[#077c8c]/15 bg-white p-6 shadow-sm sm:p-8">
+          <div className="flex items-center gap-2 mb-4">
+            <KeyRound className="h-5 w-5 text-[#077c8c]" />
+            <h2 className="text-lg font-bold text-slate-900">
+              Change Password
+            </h2>
+          </div>
+          <form
+            onSubmit={handlePasswordChange}
+            className="grid grid-cols-1 gap-4 sm:grid-cols-3 sm:items-end"
+          >
+            <div className="space-y-1.5">
+              <Label htmlFor="current-password">Current Password</Label>
+              <Input
+                id="current-password"
+                type="password"
+                value={pwdForm.currentPassword}
+                onChange={(e) =>
+                  setPwdForm({ ...pwdForm, currentPassword: e.target.value })
+                }
+                placeholder="••••••••"
+                className="rounded-xl border-slate-200 focus-visible:ring-[#077c8c]"
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="new-password">New Password</Label>
+              <Input
+                id="new-password"
+                type="password"
+                value={pwdForm.newPassword}
+                onChange={(e) =>
+                  setPwdForm({ ...pwdForm, newPassword: e.target.value })
+                }
+                placeholder="Min 6 characters"
+                className="rounded-xl border-slate-200 focus-visible:ring-[#077c8c]"
+              />
+            </div>
+            <Button
+              type="submit"
+              disabled={pwdLoading}
+              className="rounded-xl bg-[#077c8c] text-white hover:bg-[#066673]"
+            >
+              {pwdLoading ? (
+                <>
+                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                  Updating...
+                </>
+              ) : (
+                "Update Password"
+              )}
+            </Button>
+          </form>
         </div>
       </main>
       <Footer />

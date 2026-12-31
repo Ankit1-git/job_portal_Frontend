@@ -1,17 +1,23 @@
+import mongoose from "mongoose";
 import { Application } from "../models/application.model.js";
 import { Job } from "../models/job.model.js";
 import { User } from "../models/user.model.js";
+import { Notification } from "../models/notification.model.js";
+
+const isValidObjectId = (id) => mongoose.Types.ObjectId.isValid(id);
 
 export const applyJob = async (req, res) => {
   try {
     const userId = req.id;
     const jobId = req.params.id;
-    if (!jobId) {
+    if (!jobId || !isValidObjectId(jobId)) {
       return res
         .status(400)
         .json({ message: "Invalid job id", success: false });
     }
-    const user = await User.findById(userId).select("role profile.resume");
+    const user = await User.findById(userId).select(
+      "fullname role profile.resume"
+    );
     if (!user) {
       return res
         .status(404)
@@ -29,7 +35,7 @@ export const applyJob = async (req, res) => {
         success: false,
       });
     }
-    // check if the user already has applied for this job
+
     const existingApplication = await Application.findOne({
       job: jobId,
       applicant: userId,
@@ -40,7 +46,7 @@ export const applyJob = async (req, res) => {
         success: false,
       });
     }
-    //check if the job exists or not
+
     const job = await Job.findById(jobId);
     if (!job) {
       return res.status(404).json({ message: "Job not found", success: false });
@@ -51,7 +57,6 @@ export const applyJob = async (req, res) => {
         success: false,
       });
     }
-    // create a new application
 
     const newApplication = await Application.create({
       job: jobId,
@@ -60,12 +65,21 @@ export const applyJob = async (req, res) => {
     job.applications.push(newApplication._id);
     await job.save();
 
+    // Notify recruiter of the new application
+    await Notification.create({
+      recipient: job.created_by,
+      title: "New Application Received",
+      message: `${user.fullname} applied for "${job.title}".`,
+      type: "application_submitted",
+      relatedJob: job._id,
+    });
+
     return res
       .status(201)
       .json({ message: "Application submitted", success: true });
   } catch (error) {
     console.error(error);
-    res.status(500).json({ message: "Server error", success: false });
+    return res.status(500).json({ message: "Server error", success: false });
   }
 };
 
@@ -79,22 +93,22 @@ export const getAppliedJobs = async (req, res) => {
         options: { sort: { createdAt: -1 } },
         populate: { path: "company", options: { sort: { createdAt: -1 } } },
       });
-    if (!application) {
-      return res
-        .status(404)
-        .json({ message: "No applications found", success: false });
-    }
 
     return res.status(200).json({ application, success: true });
   } catch (error) {
     console.error(error);
-    res.status(500).json({ message: "Server error", success: false });
+    return res.status(500).json({ message: "Server error", success: false });
   }
 };
 
 export const getApplicants = async (req, res) => {
   try {
     const jobId = req.params.id;
+    if (!isValidObjectId(jobId)) {
+      return res
+        .status(400)
+        .json({ message: "Invalid job id", success: false });
+    }
     const job = await Job.findById(jobId).populate({
       path: "applications",
       options: { sort: { createdAt: -1 } },
@@ -114,7 +128,7 @@ export const getApplicants = async (req, res) => {
     return res.status(200).json({ job, success: true });
   } catch (error) {
     console.error(error);
-    res.status(500).json({ message: "Server error", success: false });
+    return res.status(500).json({ message: "Server error", success: false });
   }
 };
 
@@ -122,6 +136,11 @@ export const updateStatus = async (req, res) => {
   try {
     const { status } = req.body;
     const applicationId = req.params.id;
+    if (!isValidObjectId(applicationId)) {
+      return res
+        .status(400)
+        .json({ message: "Invalid application id", success: false });
+    }
     if (!status) {
       return res.status(400).json({
         message: "status is required",
@@ -138,7 +157,6 @@ export const updateStatus = async (req, res) => {
       });
     }
 
-    // find the application by application id
     const application = await Application.findById(applicationId).populate("job");
     if (!application) {
       return res.status(404).json({
@@ -146,29 +164,45 @@ export const updateStatus = async (req, res) => {
         success: false,
       });
     }
-    if (!application.job || String(application.job.created_by) !== String(req.id)) {
+    if (
+      !application.job ||
+      String(application.job.created_by) !== String(req.id)
+    ) {
       return res.status(403).json({
         message: "Forbidden",
         success: false,
       });
     }
 
-    // update the status
     application.status = normalizedStatus;
     await application.save();
+
+    // Notify student of status update
+    await Notification.create({
+      recipient: application.applicant,
+      title: `Application ${normalizedStatus.charAt(0).toUpperCase() + normalizedStatus.slice(1)}`,
+      message: `Your application for "${application.job.title}" has been ${normalizedStatus}.`,
+      type: "status_updated",
+      relatedJob: application.job._id,
+    });
 
     return res
       .status(200)
       .json({ message: "Application status updated", success: true });
   } catch (error) {
     console.error(error);
-    res.status(500).json({ message: "Server error", success: false });
+    return res.status(500).json({ message: "Server error", success: false });
   }
 };
 
 export const withdrawApplication = async (req, res) => {
   try {
     const applicationId = req.params.id;
+    if (!isValidObjectId(applicationId)) {
+      return res
+        .status(400)
+        .json({ message: "Invalid application id", success: false });
+    }
     const application = await Application.findById(applicationId);
     if (!application) {
       return res

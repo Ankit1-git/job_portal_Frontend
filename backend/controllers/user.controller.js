@@ -1,12 +1,36 @@
-import { User } from "../models/user.model.js";
+import crypto from "crypto";
 import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
+import mongoose from "mongoose";
+import { User } from "../models/user.model.js";
+import { Notification } from "../models/notification.model.js";
+
+const isValidObjectId = (id) => mongoose.Types.ObjectId.isValid(id);
+
+const sanitizeUser = (user) => ({
+  _id: user._id,
+  fullname: user.fullname,
+  email: user.email,
+  phoneNumber: user.phoneNumber,
+  role: user.role,
+  profile: user.profile,
+  savedJobs: user.savedJobs || [],
+});
 
 export const register = async (req, res) => {
   try {
-    const { fullname, email, phoneNumber, password, adharcard, pancard, role } = req.body;
+    const { fullname, email, phoneNumber, password, adharcard, pancard, role } =
+      req.body;
 
-    if (!fullname || !email || !phoneNumber || !password || !role || !pancard || !adharcard) {
+    if (
+      !fullname ||
+      !email ||
+      !phoneNumber ||
+      !password ||
+      !role ||
+      !pancard ||
+      !adharcard
+    ) {
       return res.status(400).json({
         message: "Missing required fields",
         success: false,
@@ -55,8 +79,7 @@ export const register = async (req, res) => {
         success: false,
       });
     }
-
-    if (password.length < 6) {
+    if (String(password).length < 6) {
       return res.status(400).json({
         message: "Password must be at least 6 characters long",
         success: false,
@@ -71,7 +94,7 @@ export const register = async (req, res) => {
       });
     }
 
-    const existingAdharcard = await User.findOne({ adharcard });
+    const existingAdharcard = await User.findOne({ adharcard: adharTrimmed });
     if (existingAdharcard) {
       return res.status(400).json({
         message: "Adhar number already exists",
@@ -79,7 +102,7 @@ export const register = async (req, res) => {
       });
     }
 
-    const existingPancard = await User.findOne({ pancard });
+    const existingPancard = await User.findOne({ pancard: panTrimmed });
     if (existingPancard) {
       return res.status(400).json({
         message: "Pan number already exists",
@@ -96,15 +119,14 @@ export const register = async (req, res) => {
     }
 
     const profilePhotoUrl = `${req.protocol}://${req.get("host")}/uploads/${file.filename}`;
-
     const hashedPassword = await bcrypt.hash(password, 12);
 
     const newUser = new User({
-      fullname: fullname.trim(),
+      fullname: fullnameTrimmed,
       email: emailNormalized,
-      phoneNumber,
-      adharcard,
-      pancard,
+      phoneNumber: phoneTrimmed,
+      adharcard: adharTrimmed,
+      pancard: panTrimmed,
       password: hashedPassword,
       role,
       profile: {
@@ -115,12 +137,18 @@ export const register = async (req, res) => {
     await newUser.save();
 
     return res.status(201).json({
-      message: `Account created successfully for ${fullname}`,
+      message: `Account created successfully for ${fullnameTrimmed}`,
       success: true,
     });
   } catch (error) {
     console.error(error);
-    res.status(500).json({
+    if (error?.code === 11000) {
+      return res.status(400).json({
+        message: "An account with those unique details already exists",
+        success: false,
+      });
+    }
+    return res.status(500).json({
       message: "Server Error registering user",
       success: false,
     });
@@ -138,7 +166,7 @@ export const login = async (req, res) => {
       });
     }
 
-    const user = await User.findOne({ email: email.trim().toLowerCase() });
+    const user = await User.findOne({ email: String(email).trim().toLowerCase() });
     if (!user) {
       return res.status(404).json({
         message: "Incorrect email or password",
@@ -161,23 +189,11 @@ export const login = async (req, res) => {
       });
     }
 
-    const tokenData = {
-      userId: user._id,
-      role: user.role,
-    };
-    const token = jwt.sign(tokenData, process.env.JWT_SECRET, {
-      expiresIn: "1d",
-    });
-
-    const sanitizedUser = {
-      _id: user._id,
-      fullname: user.fullname,
-      email: user.email,
-      phoneNumber: user.phoneNumber,
-      role: user.role,
-      profile: user.profile,
-      savedJobs: user.savedJobs || [],
-    };
+    const token = jwt.sign(
+      { userId: user._id, role: user.role },
+      process.env.JWT_SECRET,
+      { expiresIn: "1d" }
+    );
 
     return res
       .status(200)
@@ -189,12 +205,12 @@ export const login = async (req, res) => {
       })
       .json({
         message: `Welcome back ${user.fullname}`,
-        user: sanitizedUser,
+        user: sanitizeUser(user),
         success: true,
       });
   } catch (error) {
     console.error(error);
-    res.status(500).json({
+    return res.status(500).json({
       message: "Server Error login failed",
       success: false,
     });
@@ -217,7 +233,7 @@ export const logout = async (req, res) => {
       });
   } catch (error) {
     console.error(error);
-    res.status(500).json({
+    return res.status(500).json({
       message: "Server Error logging out",
       success: false,
     });
@@ -227,11 +243,11 @@ export const logout = async (req, res) => {
 export const updateProfile = async (req, res) => {
   try {
     const { fullname, email, phoneNumber, bio, skills } = req.body;
-    const file = req.file;
+    const files = req.files || {};
+    const resumeFile = files.file?.[0] || req.file || null;
+    const photoFile = files.profilePhoto?.[0] || null;
 
-    const userId = req.id; // Assuming authentication middleware sets req.id
-    const user = await User.findById(userId);
-
+    const user = await User.findById(req.id);
     if (!user) {
       return res.status(404).json({
         message: "User not found",
@@ -239,44 +255,264 @@ export const updateProfile = async (req, res) => {
       });
     }
 
-    if (fullname) user.fullname = fullname;
-    if (email) user.email = email;
-    if (phoneNumber) user.phoneNumber = phoneNumber;
-    if (bio) user.profile.bio = bio;
-    if (skills) user.profile.skills = skills.split(",");
+    if (fullname !== undefined) {
+      const fullnameTrimmed = String(fullname).trim();
+      if (fullnameTrimmed.length < 2 || !/^[a-zA-Z\s.]+$/.test(fullnameTrimmed)) {
+        return res.status(400).json({
+          message: "Please provide a valid full name",
+          success: false,
+        });
+      }
+      user.fullname = fullnameTrimmed;
+    }
 
-    if (file) {
-      if (file.mimetype !== "application/pdf") {
+    if (email !== undefined) {
+      const emailNormalized = String(email).trim().toLowerCase();
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailNormalized)) {
+        return res.status(400).json({
+          message: "Please provide a valid email address",
+          success: false,
+        });
+      }
+      if (emailNormalized !== user.email) {
+        const existingEmail = await User.findOne({
+          email: emailNormalized,
+          _id: { $ne: user._id },
+        });
+        if (existingEmail) {
+          return res.status(400).json({
+            message: "Email is already in use by another account",
+            success: false,
+          });
+        }
+        user.email = emailNormalized;
+      }
+    }
+
+    if (phoneNumber !== undefined) {
+      const phoneTrimmed = String(phoneNumber).trim();
+      if (!/^\+?\d{10,13}$/.test(phoneTrimmed.replace(/\s+/g, ""))) {
+        return res.status(400).json({
+          message: "Please provide a valid phone number",
+          success: false,
+        });
+      }
+      if (phoneTrimmed !== user.phoneNumber) {
+        const existingPhone = await User.findOne({
+          phoneNumber: phoneTrimmed,
+          _id: { $ne: user._id },
+        });
+        if (existingPhone) {
+          return res.status(400).json({
+            message: "Phone number is already in use by another account",
+            success: false,
+          });
+        }
+        user.phoneNumber = phoneTrimmed;
+      }
+    }
+
+    if (bio !== undefined) {
+      user.profile.bio = String(bio).trim();
+    }
+
+    if (skills !== undefined) {
+      user.profile.skills = String(skills)
+        .split(",")
+        .map((s) => s.trim())
+        .filter(Boolean);
+    }
+
+    if (resumeFile) {
+      if (resumeFile.mimetype !== "application/pdf") {
         return res.status(400).json({
           message: "Only PDF files are allowed for resume upload",
           success: false,
         });
       }
-      user.profile.resume = `${req.protocol}://${req.get("host")}/uploads/${file.filename}`;
-      user.profile.resumeOriginalName = file.originalname;
+      user.profile.resume = `${req.protocol}://${req.get("host")}/uploads/${resumeFile.filename}`;
+      user.profile.resumeOriginalName = resumeFile.originalname;
+    }
+
+    if (photoFile) {
+      const allowedImageTypes = new Set([
+        "image/jpeg",
+        "image/png",
+        "image/webp",
+      ]);
+      if (!allowedImageTypes.has(photoFile.mimetype)) {
+        return res.status(400).json({
+          message: "Only JPG, PNG, or WEBP images are allowed for profile photo",
+          success: false,
+        });
+      }
+      user.profile.profilePhoto = `${req.protocol}://${req.get("host")}/uploads/${photoFile.filename}`;
     }
 
     await user.save();
 
-    const updatedUser = {
-      _id: user._id,
-      fullname: user.fullname,
-      email: user.email,
-      phoneNumber: user.phoneNumber,
-      role: user.role,
-      profile: user.profile,
-      savedJobs: user.savedJobs || [],
-    };
-
     return res.status(200).json({
       message: "Profile updated successfully",
-      user: updatedUser,
+      user: sanitizeUser(user),
       success: true,
     });
   } catch (error) {
     console.error(error);
-    res.status(500).json({
+    if (error?.code === 11000) {
+      return res.status(400).json({
+        message: "Email or phone number is already in use",
+        success: false,
+      });
+    }
+    return res.status(500).json({
       message: "Server Error updating profile",
+      success: false,
+    });
+  }
+};
+
+export const changePassword = async (req, res) => {
+  try {
+    const { currentPassword, newPassword } = req.body;
+    if (!currentPassword || !newPassword) {
+      return res.status(400).json({
+        message: "Current password and new password are required",
+        success: false,
+      });
+    }
+    if (String(newPassword).length < 6) {
+      return res.status(400).json({
+        message: "New password must be at least 6 characters long",
+        success: false,
+      });
+    }
+
+    const user = await User.findById(req.id);
+    if (!user) {
+      return res.status(404).json({ message: "User not found", success: false });
+    }
+
+    const isMatch = await bcrypt.compare(currentPassword, user.password);
+    if (!isMatch) {
+      return res.status(400).json({
+        message: "Current password is incorrect",
+        success: false,
+      });
+    }
+
+    user.password = await bcrypt.hash(newPassword, 12);
+    await user.save();
+
+    return res.status(200).json({
+      message: "Password updated successfully",
+      success: true,
+    });
+  } catch (error) {
+    console.error(error);
+    return res.status(500).json({
+      message: "Server Error changing password",
+      success: false,
+    });
+  }
+};
+
+export const forgotPassword = async (req, res) => {
+  try {
+    const emailNormalized = String(req.body.email || "").trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailNormalized)) {
+      return res.status(400).json({
+        message: "Please provide a valid email address",
+        success: false,
+      });
+    }
+
+    const user = await User.findOne({ email: emailNormalized });
+    if (!user) {
+      // Return generic success to avoid leaking account existence
+      return res.status(200).json({
+        message:
+          "If an account exists with that email, a password reset token has been generated.",
+        success: true,
+      });
+    }
+
+    const rawToken = crypto.randomBytes(20).toString("hex");
+    const hashedToken = crypto
+      .createHash("sha256")
+      .update(rawToken)
+      .digest("hex");
+
+    user.resetPasswordToken = hashedToken;
+    user.resetPasswordExpires = new Date(Date.now() + 30 * 60 * 1000); // 30 minutes
+    await user.save();
+
+    const responsePayload = {
+      message:
+        "If an account exists with that email, a password reset token has been generated.",
+      success: true,
+    };
+
+    // Since no SMTP server is configured, expose token in non-production for testing
+    if (process.env.NODE_ENV !== "production") {
+      responsePayload.resetToken = rawToken;
+    }
+
+    return res.status(200).json(responsePayload);
+  } catch (error) {
+    console.error(error);
+    return res.status(500).json({
+      message: "Server Error processing password reset request",
+      success: false,
+    });
+  }
+};
+
+export const resetPassword = async (req, res) => {
+  try {
+    const { token, newPassword } = req.body;
+    if (!token || !newPassword) {
+      return res.status(400).json({
+        message: "Reset token and new password are required",
+        success: false,
+      });
+    }
+    if (String(newPassword).length < 6) {
+      return res.status(400).json({
+        message: "New password must be at least 6 characters long",
+        success: false,
+      });
+    }
+
+    const hashedToken = crypto
+      .createHash("sha256")
+      .update(String(token).trim())
+      .digest("hex");
+
+    const user = await User.findOne({
+      resetPasswordToken: hashedToken,
+      resetPasswordExpires: { $gt: new Date() },
+    });
+
+    if (!user) {
+      return res.status(400).json({
+        message: "Invalid or expired reset token",
+        success: false,
+      });
+    }
+
+    user.password = await bcrypt.hash(newPassword, 12);
+    user.resetPasswordToken = null;
+    user.resetPasswordExpires = null;
+    await user.save();
+
+    return res.status(200).json({
+      message: "Password has been reset successfully. You can now log in.",
+      success: true,
+    });
+  } catch (error) {
+    console.error(error);
+    return res.status(500).json({
+      message: "Server Error resetting password",
       success: false,
     });
   }
@@ -286,6 +522,9 @@ export const toggleSavedJob = async (req, res) => {
   try {
     const userId = req.id;
     const jobId = req.params.jobId;
+    if (!isValidObjectId(jobId)) {
+      return res.status(400).json({ message: "Invalid job ID", success: false });
+    }
     const user = await User.findById(userId);
     if (!user) {
       return res.status(404).json({ message: "User not found", success: false });
@@ -332,335 +571,60 @@ export const getSavedJobs = async (req, res) => {
   }
 };
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-// import { User } from "../models/user.model.js";
-// import bcrypt from "bcryptjs";
-// import jwt from "jsonwebtoken";
-// import getDataUri from "../utils/datauri.js";
-// import cloudinary from "../utils/cloud.js";
-
-// export const register = async (req, res) => {
-//   try {
-//     const { fullname, email, phoneNumber, password, adharcard, pancard, role } =
-//       req.body;
-
-//     if (
-//       !fullname ||
-//       !email ||
-//       !phoneNumber ||
-//       !password ||
-//       !role ||
-//       !pancard ||
-//       !adharcard
-//     ) {
-//       return res.status(404).json({
-//         message: "Missing required fields",
-//         success: false,
-//       });
-//     }
-//     const file = req.file;
-//     const fileUri = getDataUri(file);
-//     const cloudResponse = await cloudinary.uploader.upload(fileUri.content);
-
-//     const user = await User.findOne({ email });
-//     if (user) {
-//       return res.status(400).json({
-//         message: "Email already exists",
-//         success: false,
-//       });
-//     }
-//     const user = await User.findOne({ adharcard });
-//     if (adharcard) {
-//       return res.status(400).json({
-//         message: "Adharnumber already exists",
-//         success: false,
-//       });
-//     }
-//     const user = await User.findOne({ pancard });
-//     if (pancard) {
-//       return res.status(400).json({
-//         message: "Pan number already exists",
-//         success: false,
-//       });
-//     }
-//     //convert passwords to hashes
-//     const hashedPassword = await bcrypt.hash(password, 10);
-
-//     const newUser = new User({
-//       fullname,
-//       email,
-//       phoneNumber,
-//       adharcard,
-//       pancard,
-//       password: hashedPassword,
-//       role,
-//       profile: {
-//         profilePhoto: cloudResponse.secure_url,
-//       },
-//     });
-
-//     await newUser.save();
-
-//     return res.status(200).json({
-//       message: `Account created successfully ${fullname}`,
-//       success: true,
-//     });
-//   } catch (error) {
-//     console.error(error);
-//     res.status(500).json({
-//       message: "Server Error registering user",
-//       success: false,
-//     });
-//   }
-// };
-
-// export const login = async (req, res) => {
-//   try {
-//     const { email, password, role } = req.body;
-
-//     if (!email || !password || !adharcard || !role) {
-//       return res.status(404).json({
-//         message: "Missing required fields",
-//         success: false,
-//       });
-//     }
-//     let user = await User.findOne({ email });
-//     if (!user) {
-//       return res.status(404).json({
-//         message: "Incorrect email or password",
-//         success: false,
-//       });
-//     }
-//     let user = await User.findOne({ adharcard });
-//     if (adharcard) {
-//       return res.status(404).json({
-//         message: "Incorrect Adhar Number",
-//         success: false,
-//       });
-//     }
-//     const isMatch = await bcrypt.compare(password, user.password);
-//     if (!isMatch) {
-//       return res.status(404).json({
-//         message: "Incorrect email or password",
-//         success: false,
-//       });
-//     }
-//     //check role correctly or not
-//     if (user.role !== role) {
-//       return res.status(403).json({
-//         message: "You don't have the necessary role to access this resource",
-//         success: false,
-//       });
-//     }
-
-//     //generate token
-//     const tokenData = {
-//       userId: user._id,
-//     };
-//     const token = await jwt.sign(tokenData, process.env.JWT_SECRET, {
-//       expiresIn: "1d",
-//     });
-
-//     user = {
-//       _id: user._id,
-//       fullname: user.fullname,
-//       email: user.email,
-//       phoneNumber: user.phoneNumber,
-//       adharcard: user.adharcard,
-//       pancard: user.pancard,
-//       role: user.role,
-//       profile: user.profile,
-//     };
-
-//     return res
-//       .status(200)
-//       .cookie("token", token, {
-//         maxAge: 1 * 24 * 60 * 60 * 1000,
-//         httpOnly: true,
-//         sameSite: "Strict",
-//       })
-//       .json({
-//         message: `Welcome back ${user.fullname}`,
-//         user,
-//         success: true,
-//       });
-//   } catch (error) {
-//     console.error(error);
-//     res.status(500).json({
-//       message: "Server Error login failed",
-//       success: false,
-//     });
-//   }
-// };
-
-// export const logout = async (req, res) => {
-//   try {
-//     return res.status(200).cookie("token", "", { maxAge: 0 }).json({
-//       message: "Logged out successfully.",
-//       success: true,
-//     });
-//   } catch (error) {
-//     console.log(error);
-//   }
-// };
-
-// export const updateProfile = async (req, res) => {
-//   try {
-//     console.log("Uploaded file:", req.file);
-//     console.log("Request body:", req.body);
-
-//     const { fullname, email, phoneNumber, bio, skills } = req.body;
-//     const file = req.file;
-
-//     // Check if file is uploaded
-
-//     //cloudinary upload
-//     const fileUri = getDataUri(file);
-//     const cloudResponse = await cloudinary.uploader.upload(fileUri.content);
-
-//     // Initialize userId at the beginning
-//     const userId = req.id; // middleware authentication
-
-//     // Check if userId is valid
-//     let user = await User.findById(userId);
-//     if (!user) {
-//       return res.status(404).json({
-//         message: "User  not found",
-//         success: false,
-//       });
-//     }
-
-//     // Process skills if provided
-//     let skillsArray;
-//     if (skills) {
-//       skillsArray = skills.split(",");
-//     }
-
-//     // Update user profile
-//     if (fullname) {
-//       user.fullname = fullname;
-//     }
-//     if (email) {
-//       user.email = email;
-//     }
-//     if (phoneNumber) {
-//       user.phoneNumber = phoneNumber;
-//     }
-//     if (bio) {
-//       user.profile.bio = bio;
-//     }
-//     if (skills) {
-//       user.profile.skills = skillsArray;
-//     }
-//     //resume
-//     if (cloudResponse) {
-//       user.profile.resume = cloudResponse.secure_url;
-//       user.profile.resumeOriginalName = file.originalname;
-//     }
-
-//     // Save updated user
-//     await user.save();
-
-//     user = {
-//       _id: user._id,
-//       fullname: user.fullname,
-//       email: user.email,
-//       phoneNumber: user.phoneNumber,
-//       role: user.role,
-//       profile: user.profile,
-//     };
-
-//     return res.status(200).json({
-//       message: "Profile updated successfully",
-//       user,
-//       success: true,
-//     });
-//   } catch (error) {
-//     console.error(error);
-//     res.status(500).json({
-//       message: "Server Error updating profile",
-//       success: false,
-//     });
-//   }
-// };
+export const getNotifications = async (req, res) => {
+  try {
+    const notifications = await Notification.find({ recipient: req.id })
+      .sort({ createdAt: -1 })
+      .limit(30);
+    const unreadCount = notifications.filter((n) => !n.read).length;
+    return res.status(200).json({
+      notifications,
+      unreadCount,
+      success: true,
+    });
+  } catch (error) {
+    console.error(error);
+    return res.status(500).json({ message: "Server Error", success: false });
+  }
+};
+
+export const markNotificationRead = async (req, res) => {
+  try {
+    const { id } = req.params;
+    if (!isValidObjectId(id)) {
+      return res
+        .status(400)
+        .json({ message: "Invalid notification ID", success: false });
+    }
+    const notification = await Notification.findOneAndUpdate(
+      { _id: id, recipient: req.id },
+      { read: true },
+      { new: true }
+    );
+    if (!notification) {
+      return res
+        .status(404)
+        .json({ message: "Notification not found", success: false });
+    }
+    return res.status(200).json({ notification, success: true });
+  } catch (error) {
+    console.error(error);
+    return res.status(500).json({ message: "Server Error", success: false });
+  }
+};
+
+export const markAllNotificationsRead = async (req, res) => {
+  try {
+    await Notification.updateMany(
+      { recipient: req.id, read: false },
+      { read: true }
+    );
+    return res.status(200).json({
+      message: "All notifications marked as read",
+      success: true,
+    });
+  } catch (error) {
+    console.error(error);
+    return res.status(500).json({ message: "Server Error", success: false });
+  }
+};

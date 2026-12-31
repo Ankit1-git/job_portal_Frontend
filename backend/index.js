@@ -75,6 +75,8 @@ app.get("/", (req, res) => {
 app.use("/api", apiLimiter);
 app.use("/api/user/login", authLimiter);
 app.use("/api/user/register", authLimiter);
+app.use("/api/user/password/forgot", authLimiter);
+app.use("/api/user/password/reset", authLimiter);
 
 // API routes
 app.use("/api/user", userRoute);

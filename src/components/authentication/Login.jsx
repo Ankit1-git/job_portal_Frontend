@@ -2,6 +2,14 @@ import React, { useEffect, useState } from "react";
 import Navbar from "../components_lite/Navbar";
 import { Label } from "../ui/label";
 import { Input } from "../ui/input";
+import { Button } from "../ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "../ui/dialog";
 import { Link, useNavigate } from "@/lib/navigation";
 import axios from "axios";
 import { toast } from "sonner";
@@ -16,6 +24,14 @@ const Login = () => {
     password: "",
     role: "",
   });
+  const [forgotOpen, setForgotOpen] = useState(false);
+  const [resetStep, setResetStep] = useState("request"); // "request" | "reset"
+  const [resetEmail, setResetEmail] = useState("");
+  const [resetToken, setResetToken] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [resetLoading, setResetLoading] = useState(false);
+  const [devResetToken, setDevResetToken] = useState("");
+
   const navigate = useNavigate();
   const dispatch = useDispatch();
   const { loading, user } = useSelector((store) => store.auth);
@@ -61,6 +77,64 @@ const Login = () => {
       toast.error(error?.response?.data?.message || "Login failed");
     } finally {
       dispatch(setLoading(false));
+    }
+  };
+
+  const handleRequestReset = async (e) => {
+    e.preventDefault();
+    if (!resetEmail.trim()) {
+      toast.error("Please enter your account email.");
+      return;
+    }
+    try {
+      setResetLoading(true);
+      const res = await axios.post(`${USER_API_ENDPOINT}/password/forgot`, {
+        email: resetEmail.trim(),
+      });
+      if (res.data.success) {
+        toast.success(res.data.message);
+        if (res.data.resetToken) {
+          setDevResetToken(res.data.resetToken);
+          setResetToken(res.data.resetToken);
+        }
+        setResetStep("reset");
+      }
+    } catch (error) {
+      toast.error(
+        error?.response?.data?.message || "Could not request password reset."
+      );
+    } finally {
+      setResetLoading(false);
+    }
+  };
+
+  const handleResetPassword = async (e) => {
+    e.preventDefault();
+    if (!resetToken.trim() || newPassword.length < 6) {
+      toast.error("Enter the reset token and a new password (min 6 chars).");
+      return;
+    }
+    try {
+      setResetLoading(true);
+      const res = await axios.post(`${USER_API_ENDPOINT}/password/reset`, {
+        token: resetToken.trim(),
+        newPassword,
+      });
+      if (res.data.success) {
+        toast.success(res.data.message);
+        setForgotOpen(false);
+        setResetStep("request");
+        setResetEmail("");
+        setResetToken("");
+        setNewPassword("");
+        setDevResetToken("");
+      }
+    } catch (error) {
+      toast.error(
+        error?.response?.data?.message || "Failed to reset password."
+      );
+    } finally {
+      setResetLoading(false);
     }
   };
 
@@ -112,9 +186,22 @@ const Login = () => {
             </div>
 
             <div className="space-y-1.5">
-              <Label htmlFor="login-password" className="text-slate-700">
-                Password
-              </Label>
+              <div className="flex items-center justify-between">
+                <Label htmlFor="login-password" className="text-slate-700">
+                  Password
+                </Label>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setResetStep("request");
+                    setDevResetToken("");
+                    setForgotOpen(true);
+                  }}
+                  className="text-xs font-medium text-[#077c8c] hover:underline"
+                >
+                  Forgot password?
+                </button>
+              </div>
               <Input
                 id="login-password"
                 type="password"
@@ -179,6 +266,87 @@ const Login = () => {
           </p>
         </form>
       </main>
+
+      <Dialog open={forgotOpen} onOpenChange={setForgotOpen}>
+        <DialogContent className="sm:max-w-md rounded-2xl">
+          <DialogHeader>
+            <DialogTitle>
+              {resetStep === "request" ? "Reset Password" : "Set New Password"}
+            </DialogTitle>
+            <DialogDescription>
+              {resetStep === "request"
+                ? "Enter your email address to generate a password reset token."
+                : "Enter the reset token and choose a new password."}
+            </DialogDescription>
+          </DialogHeader>
+
+          {resetStep === "request" ? (
+            <form onSubmit={handleRequestReset} className="space-y-4">
+              <div className="space-y-1.5">
+                <Label htmlFor="reset-email">Account Email</Label>
+                <Input
+                  id="reset-email"
+                  type="email"
+                  value={resetEmail}
+                  onChange={(e) => setResetEmail(e.target.value)}
+                  placeholder="you@example.com"
+                />
+              </div>
+              <Button
+                type="submit"
+                disabled={resetLoading}
+                className="w-full bg-[#077c8c] text-white hover:bg-[#066673]"
+              >
+                {resetLoading ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  "Generate Reset Token"
+                )}
+              </Button>
+            </form>
+          ) : (
+            <form onSubmit={handleResetPassword} className="space-y-4">
+              {devResetToken && (
+                <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800">
+                  Dev mode token (no SMTP configured):{" "}
+                  <code className="break-all font-semibold">{devResetToken}</code>
+                </div>
+              )}
+              <div className="space-y-1.5">
+                <Label htmlFor="reset-token">Reset Token</Label>
+                <Input
+                  id="reset-token"
+                  type="text"
+                  value={resetToken}
+                  onChange={(e) => setResetToken(e.target.value)}
+                  placeholder="Paste reset token"
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="reset-new-password">New Password</Label>
+                <Input
+                  id="reset-new-password"
+                  type="password"
+                  value={newPassword}
+                  onChange={(e) => setNewPassword(e.target.value)}
+                  placeholder="Min 6 characters"
+                />
+              </div>
+              <Button
+                type="submit"
+                disabled={resetLoading}
+                className="w-full bg-[#077c8c] text-white hover:bg-[#066673]"
+              >
+                {resetLoading ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  "Update Password"
+                )}
+              </Button>
+            </form>
+          )}
+        </DialogContent>
+      </Dialog>
     </div>
   );
 };
